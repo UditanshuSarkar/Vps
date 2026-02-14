@@ -2,60 +2,59 @@ FROM --platform=linux/amd64 ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV DISPLAY=:1
-ENV VNC_RESOLUTION=1280x720
 
 # =========================
-# Install everything
+# Base + Desktop + VNC
 # =========================
 RUN apt update && apt install -y --no-install-recommends \
     xfce4 xfce4-goodies \
     tigervnc-standalone-server \
     novnc websockify \
     xterm \
-    firefox \
-    vim net-tools \
-    curl wget git tzdata \
     dbus-x11 \
     x11-utils x11-xserver-utils x11-apps \
+    vim net-tools \
+    curl wget git tzdata \
     openssl ca-certificates \
+    software-properties-common \
     xubuntu-icon-theme \
     && apt clean && rm -rf /var/lib/apt/lists/*
 
 # =========================
-# XFCE auto-start
+# Firefox (NON-SNAP)
+# =========================
+RUN add-apt-repository ppa:mozillateam/ppa -y && \
+    echo "Package: *" > /etc/apt/preferences.d/mozilla-firefox && \
+    echo "Pin: release o=LP-PPA-mozillateam" >> /etc/apt/preferences.d/mozilla-firefox && \
+    echo "Pin-Priority: 1001" >> /etc/apt/preferences.d/mozilla-firefox && \
+    echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:jammy";' \
+      > /etc/apt/apt.conf.d/51unattended-upgrades-firefox && \
+    apt update && apt install -y firefox && \
+    apt clean && rm -rf /var/lib/apt/lists/*
+
+# =========================
+# XFCE startup
 # =========================
 RUN mkdir -p /root/.vnc && \
-    printf '#!/bin/sh\n\
+    echo '#!/bin/sh\n\
 unset SESSION_MANAGER\n\
 unset DBUS_SESSION_BUS_ADDRESS\n\
-xsetroot -solid grey\n\
-startxfce4 &\n\
-xterm &\n' > /root/.vnc/xstartup && \
+exec startxfce4 &' \
+    > /root/.vnc/xstartup && \
     chmod +x /root/.vnc/xstartup
 
 # X authority
 RUN touch /root/.Xauthority
 
 # =========================
-# Ports
+# Render uses ONE port
 # =========================
-EXPOSE 5901
-EXPOSE 6080
+EXPOSE 10000
 
 # =========================
-# FULL AUTO START
+# Start VNC + noVNC
 # =========================
 CMD bash -c '\
-    echo "[+] Starting VNC server..." && \
-    vncserver :1 -localhost no -SecurityTypes None -geometry ${VNC_RESOLUTION} --I-KNOW-THIS-IS-INSECURE && \
-    echo "[+] Generating SSL certificate..." && \
-    openssl req -new -x509 -days 365 -nodes \
-      -subj "/C=US/O=AutoVNC/CN=localhost" \
-      -out /self.pem -keyout /self.pem && \
-    echo "[+] Starting noVNC web server..." && \
-    websockify -D \
-      --web=/usr/share/novnc/ \
-      --cert=/self.pem \
-      6080 localhost:5901 && \
-    echo "[✓] Desktop ready!" && \
-    tail -f /dev/null'
+    vncserver :1 -geometry 1280x720 -SecurityTypes None --I-KNOW-THIS-IS-INSECURE && \
+    websockify --web=/usr/share/novnc/ --wrap-mode=ignore \
+      ${PORT:-10000} localhost:5901'
