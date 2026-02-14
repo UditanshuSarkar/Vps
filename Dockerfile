@@ -2,9 +2,26 @@ FROM --platform=linux/amd64 ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV DISPLAY=:1
+ENV TZ=Etc/UTC
 
 # =========================
-# Base + Desktop + VNC
+# Base system
+# =========================
+RUN apt update && apt install -y --no-install-recommends \
+    tzdata \
+    gnupg \
+    lsb-release \
+    software-properties-common \
+    ca-certificates \
+    curl wget git \
+    vim net-tools \
+    openssl \
+    && ln -fs /usr/share/zoneinfo/$TZ /etc/localtime \
+    && dpkg-reconfigure -f noninteractive tzdata \
+    && apt clean && rm -rf /var/lib/apt/lists/*
+
+# =========================
+# Desktop + VNC
 # =========================
 RUN apt update && apt install -y --no-install-recommends \
     xfce4 xfce4-goodies \
@@ -13,41 +30,31 @@ RUN apt update && apt install -y --no-install-recommends \
     xterm \
     dbus-x11 \
     x11-utils x11-xserver-utils x11-apps \
-    vim net-tools \
-    curl wget git tzdata \
-    openssl ca-certificates \
-    software-properties-common \
     xubuntu-icon-theme \
     && apt clean && rm -rf /var/lib/apt/lists/*
 
 # =========================
-# Firefox (NON-SNAP)
+# Firefox (DEB, no SNAP) – SAFE METHOD
 # =========================
 RUN add-apt-repository ppa:mozillateam/ppa -y && \
-    echo "Package: *" > /etc/apt/preferences.d/mozilla-firefox && \
-    echo "Pin: release o=LP-PPA-mozillateam" >> /etc/apt/preferences.d/mozilla-firefox && \
-    echo "Pin-Priority: 1001" >> /etc/apt/preferences.d/mozilla-firefox && \
-    echo 'Unattended-Upgrade::Allowed-Origins:: "LP-PPA-mozillateam:jammy";' \
-      > /etc/apt/apt.conf.d/51unattended-upgrades-firefox && \
-    apt update && apt install -y firefox && \
+    printf "Package: firefox*\nPin: release o=LP-PPA-mozillateam\nPin-Priority: 1001\n" \
+      > /etc/apt/preferences.d/mozilla-firefox && \
+    apt update && \
+    apt install -y firefox && \
     apt clean && rm -rf /var/lib/apt/lists/*
 
 # =========================
 # XFCE startup
 # =========================
 RUN mkdir -p /root/.vnc && \
-    echo '#!/bin/sh\n\
-unset SESSION_MANAGER\n\
-unset DBUS_SESSION_BUS_ADDRESS\n\
-exec startxfce4 &' \
-    > /root/.vnc/xstartup && \
+    printf '#!/bin/sh\nunset SESSION_MANAGER\nunset DBUS_SESSION_BUS_ADDRESS\nexec startxfce4 &\n' \
+      > /root/.vnc/xstartup && \
     chmod +x /root/.vnc/xstartup
 
-# X authority
 RUN touch /root/.Xauthority
 
 # =========================
-# Render uses ONE port
+# Render / single port
 # =========================
 EXPOSE 10000
 
